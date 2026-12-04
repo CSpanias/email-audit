@@ -432,6 +432,7 @@ class CliTests(unittest.TestCase):
             spoof.report_spoof(result)
 
         text = output.getvalue()
+        self.assertTrue(text.startswith("\n[!] SPOOFING"))
         self.assertIn("[!] SPOOFING", text)
         self.assertIn("MESSAGE SUBMITTED", text)
         self.assertIn("local relay accepted; delivery unverified", text)

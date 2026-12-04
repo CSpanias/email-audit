@@ -275,6 +275,7 @@ def report_spoof(result, *, verbose=False):
         line.append("SPOOFING  ", style="cyan")
         line.append(result["assessment"], style=status_style)
         line.append(f"  {summary}")
+        console.print()
         console.print(line)
         return
 
