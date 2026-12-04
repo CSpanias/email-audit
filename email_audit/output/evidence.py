@@ -64,6 +64,7 @@ def report_authentication_summary(auth_results):
             line.append(" | ")
         line.append(f"{control.upper()}=")
         line.append(_colour_result(auth_results[control]))
+    console.print()
     console.print(line)
 
 

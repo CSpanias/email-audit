@@ -22,7 +22,10 @@ from email_audit.dns.mta_sts import assess_mta_sts, parse_mta_sts_policy
 from email_audit.dns.spf import assess_spf
 from email_audit.dns.tls_rpt import assess_tls_rpt
 from email_audit.output.console import print_assessment, print_completion_summary
-from email_audit.output.evidence import report_configuration_validation
+from email_audit.output.evidence import (
+    report_authentication_summary,
+    report_configuration_validation,
+)
 from email_audit.spoofing import spoof
 
 
@@ -213,6 +216,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(len([line for line in text.splitlines() if line.strip()]), 5)
         self.assertNotIn("Record", text)
         self.assertNotIn("Public key algorithm", text)
+
+    def test_authentication_summary_is_separated_from_check_lines(self):
+        output = io.StringIO()
+        with patch(
+            "email_audit.output.evidence.console", Console(file=output, width=120)
+        ) as console:
+            console.print("[+] TLS-RPT   PRESENT         destinations=1")
+            report_authentication_summary({"spf": "UNKNOWN", "dkim": "PASS", "dmarc": "PASS"})
+
+        self.assertIn("\n\nEmail Authentication", output.getvalue())
 
     def test_sample_workflow_exports_findings_and_html(self):
         with contextlib.ExitStack() as cleanup:

@@ -221,6 +221,16 @@ class ReportingTests(unittest.TestCase):
         report = render_html("example.test", commentary, recommendations, self.results, [])
         self.assertIn("<code>selector1</code>", report)
 
+    def test_adequate_dkim_key_size_is_reported_in_summary_and_technical_details(self):
+        commentary = build_commentary("example.test", self.results)
+
+        self.assertIn("Selector Present (2048-bit RSA)", commentary)
+        self.assertIn(
+            "DKIM selector `selector1` uses a 2048-bit RSA public key.", commentary
+        )
+        report = render_html("example.test", commentary, "", self.results, [])
+        self.assertIn("2048-bit RSA", report)
+
     def test_spf_policies_are_formatted_as_inline_code(self):
         for policy in ("-all", "~all", "+all"):
             with self.subTest(policy=policy):

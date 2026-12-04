@@ -94,6 +94,8 @@ def _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt):
     # DKIM value
     if dkim["assessment"] == "PRESENT":
         dkim_config = "Selector Present"
+        if dkim.get("key_bits"):
+            dkim_config += f" ({dkim['key_bits']}-bit RSA)"
     else:
         dkim_config = "Unable to Confirm"
 
@@ -275,6 +277,14 @@ def _build_dkim_commentary(text, dkim, auth_results):
         text.append(
             TEXT['_build_dkim_commentary']['as_a_result_assurance_regarding_the_authenticity']
         )
+
+    for key in dkim.get("key_observations", [dkim]):
+        if key.get("key_assessment") == "ADEQUATE" and key.get("key_bits"):
+            text.extend([
+                "",
+                f"DKIM selector `{key['selector']}` uses a "
+                f"{key['key_bits']}-bit RSA public key.",
+            ])
 
     for key in weak_dkim_keys(dkim):
         text.extend([
