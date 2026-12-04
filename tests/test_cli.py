@@ -51,7 +51,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("--email", result.stdout)
         self.assertIn("--spoof", result.stdout)
         self.assertIn("--verbose", result.stdout)
-        self.assertNotIn("--csacyber", result.stdout)
+        self.assertIn("--csacyber", result.stdout)
         self.assertIn("-D", result.stdout)
         self.assertIn("--domain", result.stdout)
         self.assertIn("email-audit -D example.com", result.stdout)
@@ -398,11 +398,33 @@ class CliTests(unittest.TestCase):
             "impact": "Test outcome unavailable.",
         }
         with patch.object(spoof, "console", Console(file=output, width=100)):
-            spoof.report_spoof(result)
+            spoof.report_spoof(result, verbose=True)
         text = output.getvalue()
         for value in ("Sender", "ceo@example.test", "Recipient", "recipient@example.test",
                       "Subject", "Controlled Spoofing Assessment"):
             self.assertIn(value, text)
+
+    def test_default_spoof_output_is_concise_and_does_not_expose_addresses(self):
+        output = io.StringIO()
+        result = {
+            "sender": "ceo@example.test", "recipient": "recipient@example.test",
+            "subject": "Controlled Spoofing Assessment",
+            "assessment": "MESSAGE SUBMITTED",
+            "impact": (
+                "The spoofed email was accepted by the local SMTP relay and "
+                "submitted for delivery."
+            ),
+        }
+        with patch.object(spoof, "console", Console(file=output, width=120)):
+            spoof.report_spoof(result)
+
+        text = output.getvalue()
+        self.assertIn("[!] SPOOFING", text)
+        self.assertIn("MESSAGE SUBMITTED", text)
+        self.assertIn("local relay accepted; delivery unverified", text)
+        self.assertNotIn("ceo@example.test", text)
+        self.assertNotIn("recipient@example.test", text)
+        self.assertNotIn("Controlled Spoofing Assessment", text)
 
     def test_delivery_prompt_only_follows_accepted_submission(self):
         for assessment in ("MESSAGE SUBMITTED", "REJECTED BY SMTP RELAY"):
@@ -432,6 +454,36 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(
                     findings.call_args.args[3]["successful"], assessment == "MESSAGE SUBMITTED"
                 )
+
+    def test_verbose_flag_is_passed_to_spoof_report(self):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch("sys.argv", [
+                "email-audit", "-D", "example.test", "--spoof",
+                "recipient@example.test", "--verbose",
+            ]))
+            stack.enter_context(patch.object(cli.Path, "mkdir"))
+            for name in (
+                "get_spf_record", "get_dmarc_record", "check_mta_sts",
+                "get_mta_sts_policy", "parse_mta_sts_policy", "assess_spf",
+                "assess_dkim_records", "assess_dmarc", "assess_mta_sts",
+                "print_info", "print_assessment", "build_recommendations",
+                "export_json", "export_html", "print_completion_summary",
+            ):
+                stack.enter_context(patch.object(cli, name))
+            stack.enter_context(patch.object(cli, "check_dkim_selectors", return_value=[]))
+            stack.enter_context(patch.object(cli, "get_tls_rpt_records", return_value=([], None)))
+            stack.enter_context(patch.object(
+                cli, "perform_spoof_test",
+                return_value={"assessment": "UNKNOWN", "impact": "Test outcome unavailable."},
+            ))
+            report = stack.enter_context(patch.object(cli, "report_spoof"))
+            stack.enter_context(patch.object(cli, "build_findings", return_value=[]))
+            stack.enter_context(patch.object(cli, "build_commentary"))
+
+            cli.main()
+
+        report.assert_called_once()
+        self.assertTrue(report.call_args.kwargs["verbose"])
 
     def test_tool_started_relay_is_cleaned_up_after_delivery_and_on_report_failure(self):
         for fails in (False, True):

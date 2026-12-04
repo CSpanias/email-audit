@@ -35,6 +35,9 @@ header, not independently verified. Supply a message from a trusted receiving
 system. Conflicting results for the same method are reported as unknown; the
 tool does not establish which signature a reported DKIM result refers to.
 
+The spoofing test displays a concise outcome by default. Use `--verbose` to
+show the sender, recipient, subject and full impact details.
+
 ## Controlled spoofing
 
 ```bash

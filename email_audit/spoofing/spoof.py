@@ -250,10 +250,33 @@ def perform_spoof_test(domain, recipient, cleanup):
 # ---------------------------------------------------------------------------
 # Console Output
 # ---------------------------------------------------------------------------
-def report_spoof(result):
+def report_spoof(result, *, verbose=False):
     """
     Display the results of a controlled spoofing assessment.
     """
+
+    if not verbose:
+        summaries = {
+            "MESSAGE SUBMITTED": "local relay accepted; delivery unverified",
+            "REJECTED BY SMTP RELAY": "relay rejected; recipient enforcement not tested",
+            "SWAKS NOT INSTALLED": "swaks is not installed",
+            "LOCAL SMTP RELAY NOT AVAILABLE": "local SMTP relay unavailable",
+        }
+        summary = summaries.get(
+            result["assessment"], "outcome unknown; use --verbose for details"
+        )
+        status_style = (
+            "yellow" if result["assessment"] in {
+                "MESSAGE SUBMITTED", "REJECTED BY SMTP RELAY", "UNKNOWN"
+            } else "red"
+        )
+        line = Text()
+        line.append("[!] ", style="yellow")
+        line.append("SPOOFING  ", style="cyan")
+        line.append(result["assessment"], style=status_style)
+        line.append(f"  {summary}")
+        console.print(line)
+        return
 
     print_section("SPOOFING TEST")
 

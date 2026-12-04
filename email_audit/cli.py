@@ -134,7 +134,7 @@ def parse_arguments():
     parser.add_argument(
         "--csacyber",
         action="store_true",
-        help=argparse.SUPPRESS,
+        help="Export SureFormat XML instead of JSON findings",
     )
 
     return parser.parse_args()
@@ -289,7 +289,7 @@ def _run_assessment(cleanup):
             cleanup,
         )
 
-        report_spoof(spoof_result)
+        report_spoof(spoof_result, verbose=args.verbose)
 
         if spoof_result["assessment"] == "MESSAGE SUBMITTED":
             delivered = input(
