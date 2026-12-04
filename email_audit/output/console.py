@@ -156,7 +156,96 @@ def _record_fields(result):
     return []
 
 
-def print_assessment(result):
+def _assessment_values(result):
+    if (result.get("dns_error") or result.get("dns_errors")
+            or any(item.startswith("DNS lookup failed:") for item in result.get("breakdown", []))):
+        return "DNS lookup failed"
+
+    control = result["control"]
+    if control == "SPF":
+        if result.get("record_error"):
+            return "invalid record"
+        if result.get("all_policy"):
+            return f"all={result['all_policy']}"
+        return "no record" if result["assessment"] == "MISSING" else "policy unknown"
+
+    if control == "DKIM":
+        values = []
+        if result.get("selector"):
+            values.append(f"selector={result['selector']}")
+        if result.get("key_bits"):
+            values.append(f"key={result['key_bits']}-bit RSA")
+        elif result.get("key_assessment") == "WEAK":
+            values.append("key=weak")
+        elif result.get("key_assessment") == "UNKNOWN" and result.get("raw"):
+            values.append("key=unvalidated")
+        observations = result.get("key_observations", [])
+        if len(observations) > 1:
+            values.append(f"selectors={len(observations)}")
+        return " | ".join(values) or "no selector found"
+
+    if control == "DMARC":
+        if result.get("record_errors") or result.get("coverage_errors"):
+            return "invalid or incomplete policy"
+        tags = result.get("tags", {})
+        values = [f"p={tags['p']}"] if tags.get("p") else []
+        for name in ("sp", "pct"):
+            if tags.get(name):
+                values.append(f"{name}={tags[name]}")
+        return " | ".join(values) or (
+            "no record" if result["assessment"] == "MISSING" else "policy unknown"
+        )
+
+    if control == "MTA-STS":
+        if result.get("policy_error"):
+            return "policy unavailable"
+        if result.get("validation_errors"):
+            return "invalid policy"
+        policy = result.get("policy", {})
+        values = [f"mode={policy['mode']}"] if policy.get("mode") else []
+        if policy.get("mx"):
+            values.append(f"mx={len(policy['mx'])}")
+        if policy.get("max_age"):
+            values.append(f"max_age={policy['max_age']}")
+        return " | ".join(values) or (
+            "no record" if result["assessment"] == "MISSING" else "policy unknown"
+        )
+
+    if control == "TLS-RPT":
+        if result["assessment"] == "INVALID":
+            return "invalid record"
+        if result["assessment"] == "MISSING":
+            return "no record"
+        destinations = sum(
+            item.startswith("Reporting destination:")
+            for item in result.get("breakdown", [])
+        )
+        return f"destinations={destinations}" if destinations else "destination unknown"
+
+    return ""
+
+
+def _print_assessment_summary(result):
+    status = result["assessment"]
+    style = colour_assessment(status).style
+    marker = "[+]" if status in {"SECURE", "PRESENT"} else (
+        "[!]" if status in {"ACCEPTABLE", "UNKNOWN", "NOT APPLICABLE"} else "[-]"
+    )
+    line = Text()
+    line.append(marker, style=style)
+    line.append(f" {result['control']:<9}", style="cyan")
+    line.append(f" {status:<15}", style=style)
+    values = _assessment_values(result)
+    if values:
+        line.append(f" {values}")
+    console.print(line)
+
+
+def print_assessment(result, *, verbose=False):
+    if not verbose:
+        _print_assessment_summary(result)
+        return
+
     print_section(result["control"])
 
     if result["raw"]:

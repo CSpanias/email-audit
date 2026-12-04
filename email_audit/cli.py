@@ -75,6 +75,7 @@ from email_audit.output.console import (
 
 from email_audit.output.evidence import (
     report_authentication_validation,
+    report_authentication_summary,
     report_configuration_validation,
 )
 
@@ -97,7 +98,6 @@ def parse_arguments():
               email-audit -D example.com
               email-audit --domain example.com --email sample.eml
               email-audit -D example.com --spoof recipient@example.com
-              email-audit -D example.com --csacyber
         """),
     )
 
@@ -116,6 +116,13 @@ def parse_arguments():
     )
 
     parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Show detailed records, observations, and email evidence",
+    )
+
+    parser.add_argument(
         "--spoof",
         metavar="EMAIL",
         help=(
@@ -127,7 +134,7 @@ def parse_arguments():
     parser.add_argument(
         "--csacyber",
         action="store_true",
-        help="Export SureFormat XML instead of JSON findings",
+        help=argparse.SUPPRESS,
     )
 
     return parser.parse_args()
@@ -263,13 +270,16 @@ def _run_assessment(cleanup):
     # Assessment Output
     # --------------------------------------------------------------------------
     for result in results:
-        print_assessment(result)
+        print_assessment(result, verbose=args.verbose)
 
     if auth_results:
-        print_section("SCREENSHOT EVIDENCE")
-        report_configuration_validation(results)
-        print()
-        report_authentication_validation(auth_results)
+        if args.verbose:
+            print_section("SCREENSHOT EVIDENCE")
+            report_configuration_validation(results)
+            print()
+            report_authentication_validation(auth_results)
+        else:
+            report_authentication_summary(auth_results)
 
     if args.spoof:
 

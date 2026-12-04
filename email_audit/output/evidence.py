@@ -56,6 +56,17 @@ def report_authentication_validation(auth_results):
     console.print(table)
 
 
+def report_authentication_summary(auth_results):
+    """Display authentication results from a supplied email sample on one line."""
+    line = Text("Email Authentication  ", style="bold cyan")
+    for index, control in enumerate(("spf", "dkim", "dmarc")):
+        if index:
+            line.append(" | ")
+        line.append(f"{control.upper()}=")
+        line.append(_colour_result(auth_results[control]))
+    console.print(line)
+
+
 # ---------------------------------------------------------------------------
 # Configuration Evidence
 # ---------------------------------------------------------------------------

@@ -50,7 +50,8 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn("--email", result.stdout)
         self.assertIn("--spoof", result.stdout)
-        self.assertIn("--csacyber", result.stdout)
+        self.assertIn("--verbose", result.stdout)
+        self.assertNotIn("--csacyber", result.stdout)
         self.assertIn("-D", result.stdout)
         self.assertIn("--domain", result.stdout)
         self.assertIn("email-audit -D example.com", result.stdout)
@@ -70,6 +71,10 @@ class CliTests(unittest.TestCase):
                     cli.parse_arguments()
                 self.assertEqual(exc.exception.code, 2)
 
+    def test_verbose_flag_is_available(self):
+        with patch("sys.argv", ["email-audit", "-D", "example.test", "--verbose"]):
+            self.assertTrue(cli.parse_arguments().verbose)
+
     def test_assessment_and_evidence_preserve_literal_dns_text(self):
         result = {
             "control": "SPF",
@@ -85,7 +90,7 @@ class CliTests(unittest.TestCase):
         }
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            print_assessment(result)
+            print_assessment(result, verbose=True)
             report_configuration_validation([
                 result, dkim,
                 {"control": "DMARC", "tags": {"p": "reject"}, "assessment": "SECURE"},
@@ -105,7 +110,7 @@ class CliTests(unittest.TestCase):
                 "control": "TLS-RPT", "raw": "", "breakdown": ["DNS lookup failed: timeout"],
                 "assessment": "UNKNOWN",
                 "impact": "TLS reporting configuration could not be determined.",
-            })
+            }, verbose=True)
         self.assertIn("DNS lookup failed: timeout", output.getvalue())
         self.assertIn("TLS reporting configuration could not be determined.", output.getvalue())
         self.assertNotIn("Assessment:", output.getvalue())
@@ -119,14 +124,14 @@ class CliTests(unittest.TestCase):
             with self.subTest(tags=tags):
                 output = io.StringIO()
                 with patch("email_audit.output.console.console", Console(file=output, width=120)):
-                    print_assessment(assess_dmarc(f"v=DMARC1; {tags}"))
+                    print_assessment(assess_dmarc(f"v=DMARC1; {tags}"), verbose=True)
                 self.assertIn(expected, output.getvalue())
 
     def test_spf_fields_are_separate_and_explain_qualifiers(self):
         record = "v=spf1 include:mail.example.test ip4:192.0.2.0/24 ~all"
         output = io.StringIO()
         with patch("email_audit.output.console.console", Console(file=output, width=120)):
-            print_assessment(assess_spf(record))
+            print_assessment(assess_spf(record), verbose=True)
         lines = output.getvalue().splitlines()
         self.assertIn(record, output.getvalue())
         self.assertTrue(any(border in output.getvalue() for border in ("┏", "┌", "+")))
@@ -140,7 +145,7 @@ class CliTests(unittest.TestCase):
         record = '"v=DKIM1; k=rsa; p=abc" "def"'
         output = io.StringIO()
         with patch("email_audit.output.console.console", Console(file=output, width=120)):
-            print_assessment(assess_dkim("sample", record, True))
+            print_assessment(assess_dkim("sample", record, True), verbose=True)
         text = output.getvalue()
         self.assertIn(record, text)
         self.assertIn("DKIM record version", text)
@@ -161,7 +166,7 @@ class CliTests(unittest.TestCase):
         output = io.StringIO()
         with patch("email_audit.output.console.console", Console(file=output, width=120)):
             for result in results:
-                print_assessment(result)
+                print_assessment(result, verbose=True)
         text = output.getvalue()
         for expected in (
             "DMARC record version", "Monitor failures without requesting enforcement",
@@ -176,9 +181,38 @@ class CliTests(unittest.TestCase):
         output = io.StringIO()
         result = assess_dkim("sample", '"v=DKIM1; p=broken', True)
         with patch("email_audit.output.console.console", Console(file=output, width=120)):
-            print_assessment(result)
+            print_assessment(result, verbose=True)
         self.assertIn('"v=DKIM1; p=broken', output.getvalue())
         self.assertIn("Could not parse the quoted record into fields", output.getvalue())
+
+    def test_default_assessment_output_is_one_line_with_control_values(self):
+        results = [
+            assess_spf("v=spf1 include:mail.example.test -all"),
+            assess_dkim("sample", "v=DKIM1; p=invalid", True),
+            assess_dmarc("v=DMARC1; p=reject; pct=100"),
+            assess_mta_sts(
+                '"v=STSv1; id=123"',
+                parse_mta_sts_policy(
+                    "version: STSv1\nmode: enforce\nmx: mail.example.test\nmax_age: 86400"
+                ),
+            ),
+            assess_tls_rpt(["v=TLSRPTv1; rua=mailto:a@example.test"]),
+        ]
+        output = io.StringIO()
+        with patch("email_audit.output.console.console", Console(file=output, width=120)):
+            for result in results:
+                print_assessment(result)
+
+        text = output.getvalue()
+        for expected in (
+            "SPF", "SECURE", "all=-all", "DKIM", "selector=sample",
+            "DMARC", "p=reject", "MTA-STS", "mode=enforce", "mx=1",
+            "TLS-RPT", "destinations=1",
+        ):
+            self.assertIn(expected, text)
+        self.assertEqual(len([line for line in text.splitlines() if line.strip()]), 5)
+        self.assertNotIn("Record", text)
+        self.assertNotIn("Public key algorithm", text)
 
     def test_sample_workflow_exports_findings_and_html(self):
         with contextlib.ExitStack() as cleanup:

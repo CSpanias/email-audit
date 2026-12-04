@@ -16,6 +16,10 @@ Failure to discover a common DKIM selector does not establish that DKIM is
 absent. DNS timeouts, resolver failures and undecodable responses are 
 inconclusive, not evidence that a record is missing. Retry the affected checks.
 
+By default, the terminal shows one concise status line per check with its key
+configuration value. Use `--verbose` to display full records, observations and
+detailed email-sample evidence.
+
 ## Email sample
 
 ```bash
@@ -63,10 +67,10 @@ for its report and findings, for example:
   Markdown; clipboard access depends on browser permissions.
 - `<domain>-<timestamp>.json`: findings, by default.
 
-Console evidence tables are displayed when an email sample is supplied. Each 
-DNS check displays any record found, individual field explanations and
-relevant observations. Long records wrap to fit the terminal; the underlying
-values are unchanged.
+When an email sample is supplied, its SPF, DKIM and DMARC authentication
+results are included in a concise terminal line. With `--verbose`, the tool
+also displays configuration and authentication evidence tables. Long records
+wrap to fit the terminal; the underlying values are unchanged.
 
 ## Reporting definitions
 
