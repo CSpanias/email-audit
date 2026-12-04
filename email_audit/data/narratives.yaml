@@ -26,7 +26,7 @@ additional_checks:
   dns_retry_recommendation: "Investigate the DNS lookup failures and repeat the affected checks before drawing conclusions about those controls."
   weak_dkim: "The DKIM selector `{selector}` uses a {bits}-bit RSA public key, below the recommended minimum of 2048 bits. A weaker key is more susceptible to cryptographic attacks, which could allow attackers to forge signatures and impersonate the domain."
   tls_rpt_heading: "### SMTP TLS Reporting (TLS-RPT)"
-  tls_rpt_present: "A TLS-RPT policy with reporting destinations was identified. Publication does not establish that reports are received or reviewed."
+  tls_rpt_present: "A valid TLS-RPT policy with at least one reporting destination was identified.\n\n**Note:** Publication alone does not confirm that reports are delivered, reviewed, or acted upon."
   tls_rpt_missing: "No TLS-RPT policy was identified. The domain owner may not receive reports about SMTP TLS delivery failures."
   tls_rpt_invalid: "A TLS-RPT policy was identified, but its reporting configuration is invalid: {reason}."
   tls_rpt_unknown: "The TLS-RPT policy could not be assessed because the DNS lookup or response could not be processed."

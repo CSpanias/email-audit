@@ -153,6 +153,26 @@ class ReportingTests(unittest.TestCase):
                 self.assertIn(f"| TLS-RPT | {expected} |", commentary)
                 self.assertEqual(result["assessment"], expected.upper())
 
+    def test_tls_rpt_commentary_explains_purpose_and_publication_limit(self):
+        tls_rpt = assess_tls_rpt(["v=TLSRPTv1; rua=mailto:a@example.test"])
+        commentary = build_commentary("example.test", self.results + [tls_rpt])
+        section = commentary.split("### SMTP TLS Reporting (TLS-RPT)", 1)[1]
+
+        self.assertIn(
+            "allows supporting sending mail servers to report TLS connection failures",
+            section,
+        )
+        self.assertIn(
+            "A valid TLS-RPT policy with at least one reporting destination was identified.",
+            section,
+        )
+        self.assertIn(
+            "Publication alone does not confirm that reports are delivered, reviewed, or acted upon.",
+            section,
+        )
+        report = render_html("example.test", commentary, "", self.results + [tls_rpt], [])
+        self.assertIn("<strong>Note:</strong>", report)
+
     def test_mta_sts_commentary_expands_transport_abbreviations(self):
         commentary = build_commentary("example.test", self.results)
         section = commentary.split("### Mail Transfer Agent Strict Transport Security", 1)[1]
