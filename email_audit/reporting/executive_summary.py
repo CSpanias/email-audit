@@ -12,9 +12,9 @@ def build_executive_summary(domain, results, auth_results=None, spoof_result=Non
     summary = [TEXT["introduction"].format(domain=domain)]
 
     controls_present = (
-        bool(spf["raw"])
+        spf["assessment"] in {"SECURE", "ACCEPTABLE", "INSECURE"}
         and dkim["assessment"] == "PRESENT"
-        and bool(dmarc["raw"])
+        and dmarc["assessment"] in {"SECURE", "ACCEPTABLE", "INSECURE"}
     )
     authentication = (
         [auth_results.get(control) for control in ("spf", "dkim", "dmarc")]
@@ -50,16 +50,15 @@ def build_executive_summary(domain, results, auth_results=None, spoof_result=Non
         evidence.append(TEXT["sender_protection_weak"])
     elif any(control["assessment"] == "UNKNOWN" for control in (spf, dmarc)):
         evidence.append(TEXT["sender_protection_unconfirmed"])
-    summary.append(" ".join(evidence))
-
     spoof_delivered = bool(spoof_result and spoof_result.get("successful"))
-    if spoof_delivered:
-        summary.append(TEXT["impersonation_delivered"].format(domain=domain))
-    elif spoof_result:
+    if spoof_result and not spoof_delivered:
         key = ("impersonation_relay_rejected"
                if spoof_result.get("assessment") == "REJECTED BY SMTP RELAY"
                else "impersonation_not_delivered")
-        summary.append(TEXT[key].format(domain=domain))
+        evidence.append(TEXT[key].format(domain=domain))
+    summary.append(" ".join(evidence))
+    if spoof_delivered:
+        summary.append(TEXT["impersonation_delivered"].format(domain=domain))
 
     issues = []
     if mta["assessment"] == "MISSING":
@@ -69,7 +68,8 @@ def build_executive_summary(domain, results, auth_results=None, spoof_result=Non
     elif mta["assessment"] == "UNKNOWN":
         issues.append(TEXT["transport_unconfirmed"])
 
-    if weak_dkim_keys(dkim):
+    weak_keys = weak_dkim_keys(dkim)
+    if weak_keys:
         issues.append(TEXT["weak_signing_key"])
 
     tls_rpt = next((result for result in results if result["control"] == "TLS-RPT"), None)
@@ -80,11 +80,21 @@ def build_executive_summary(domain, results, auth_results=None, spoof_result=Non
     elif tls_rpt and tls_rpt["assessment"] == "UNKNOWN":
         issues.append(TEXT["delivery_reporting_unconfirmed"])
 
+    confirmed_weaknesses = (
+        mta["assessment"] in {"MISSING", "INSECURE", "ACCEPTABLE"}
+        or bool(weak_keys)
+        or (tls_rpt and tls_rpt["assessment"] in {"MISSING", "INVALID"})
+        or any(control["assessment"] in {"MISSING", "INSECURE"} for control in (spf, dmarc))
+        or dmarc.get("coverage_limited")
+    )
     if issues:
-        summary.append(" ".join([TEXT["additional_issues"]] + issues))
+        lead = "additional_issues" if confirmed_weaknesses else "additional_issues_unconfirmed"
+        summary.append(" ".join([TEXT[lead]] + issues))
 
     if spoof_delivered:
         summary.append(TEXT["conclusion_impersonation"])
+    elif confirmed_weaknesses:
+        summary.append(TEXT["conclusion_confirmed_improvements"])
     elif (
         issues or not controls_present or "fail" in authentication
         or any(control["assessment"] in {"INSECURE", "UNKNOWN"} for control in (spf, dmarc))

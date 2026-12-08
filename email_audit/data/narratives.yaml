@@ -162,12 +162,12 @@ commentary:
     delivery_cause_unconfirmed: The spoofed message's authentication results were not analysed; review its
       headers and the recipient's handling to determine why it was delivered.
 executive_summary:
-  introduction: An email security review was performed against the {domain} domain to assess the
-    effectiveness of controls protecting email communications.
+  introduction: An email security assessment was conducted against the {domain} domain to evaluate the
+    effectiveness of controls designed to protect email communications and reduce the risk of email-based attacks.
   controls_present: The domain published email authentication controls that help recipients
     distinguish legitimate messages from impersonation.
-  controls_present_sample_passed: Email verification controls were identified, and the supplied email
-    passed the checks recorded by the receiving system.
+  controls_present_sample_passed: The assessment confirmed that email authentication controls are in
+    place, and the supplied email passed the verification checks recorded by the receiving email system.
   controls_unconfirmed: Not all controls intended to verify the origin of email could be confirmed.
   sample_passed: The checks recorded for the supplied email passed, indicating that the receiving system
     verified that message.
@@ -189,23 +189,23 @@ executive_summary:
   impersonation_delivered: A separate controlled test successfully delivered a message impersonating
     {domain}. This demonstrates that fraudulent messages can reach recipients, increasing the risk of
     phishing, financial loss and disclosure of sensitive information.
-  impersonation_not_delivered: No successful delivery was confirmed during a controlled attempt to
-    impersonate {domain}. The test does not establish whether the recipient's security controls blocked
-    the message.
-  impersonation_relay_rejected: The local mail relay rejected the controlled test message before it
+  impersonation_not_delivered: In addition, a controlled attempt to impersonate {domain} did not result
+    in confirmed email delivery. The test does not establish whether the recipient's security controls
+    blocked the message.
+  impersonation_relay_rejected: In addition, the local mail relay rejected the controlled test message before it
     reached the recipient, so the recipient's defences could not be assessed.
-  additional_issues: The assessment also identified opportunities to strengthen the protection of email
-    communications.
-  transport_missing: Additional protection for messages in transit was not identified, which may increase
-    their exposure to interception or alteration.
+  additional_issues: Opportunities for improvement were, however, identified.
+  additional_issues_unconfirmed: The assessment also highlighted areas requiring further review.
+  transport_missing: An additional safeguard for encrypted email delivery to the domain was not identified,
+    which may increase the risk of message interception or unauthorised modification in certain circumstances.
   transport_not_enforced: Additional protection for messages in transit was not fully enforced, which may
     increase their exposure to interception or alteration.
   transport_unconfirmed: Additional protection for messages in transit could not be confirmed, limiting
     assurance that they are protected from interception or alteration.
   weak_signing_key: A weak verification safeguard was identified, which may undermine confidence in the
     authenticity and integrity of messages.
-  delivery_reporting_missing: Reporting of email delivery security issues was not identified, which could
-    delay their detection and resolution.
+  delivery_reporting_missing: Reporting of email delivery security issues was not identified, potentially
+    reducing the organisation's visibility of delivery failures.
   delivery_reporting_invalid: Reporting of email delivery security issues was not configured correctly,
     which could delay their detection and resolution.
   delivery_reporting_unconfirmed: Reporting of delivery security issues could not be confirmed, limiting
@@ -213,8 +213,11 @@ executive_summary:
   conclusion_impersonation: Overall, the assessment highlighted opportunities to strengthen email
     security. Addressing the identified weaknesses and validating improvements can reduce exposure to
     impersonation and help protect sensitive communications.
-  conclusion_improvements: Overall, the assessment highlighted areas requiring further review. Addressing
-    confirmed weaknesses and validating any changes can help protect the organisation's communications
+  conclusion_confirmed_improvements: Overall, the assessment identified opportunities to further
+    strengthen the organisation's email security posture. Addressing the confirmed weaknesses and validating
+    improvements can help reduce the risk of email-based fraud, impersonation and unauthorised disclosure of information.
+  conclusion_improvements: Overall, the assessment highlighted areas requiring further review.
+    Investigating these areas and validating any changes can help protect the organisation's communications
     and recipients.
   conclusion: Overall, the review provides a snapshot of email security. Continued monitoring and periodic
     testing will help maintain confidence in these protections.

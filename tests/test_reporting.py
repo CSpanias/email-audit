@@ -184,14 +184,51 @@ class ReportingTests(unittest.TestCase):
             {"successful": True},
         )
         paragraphs = summary.split("\n\n")
-        self.assertIn("supplied email passed the checks recorded by the receiving system", paragraphs[1])
+        self.assertIn("supplied email passed the verification checks recorded by the receiving email system", paragraphs[1])
         self.assertIn("successfully delivered a message impersonating example.test", paragraphs[2])
-        self.assertIn("interception or alteration", paragraphs[3])
+        self.assertIn("interception or unauthorised modification", paragraphs[3])
         self.assertIn("weak verification safeguard was identified", paragraphs[3])
         self.assertIn("Reporting of email delivery security issues was not identified", paragraphs[3])
         self.assertIn("reduce exposure to impersonation", paragraphs[4])
         for technical_term in ("SPF", "DKIM", "DMARC", "MTA-STS", "TLS-RPT", "1024", "selector1"):
             self.assertNotIn(technical_term, summary)
+
+    def test_summary_combines_sample_and_unconfirmed_spoof_without_overstating_results(self):
+        self.results[2] = assess_dmarc(
+            "v=DMARC1; p=quarantine; rua=mailto:reports@example.test"
+        )
+        self.results[3] = assess_mta_sts("", parse_mta_sts_policy(""))
+        self.results.append(assess_tls_rpt([]))
+        summary = build_executive_summary(
+            "example.test", self.results,
+            {"spf": "pass", "dkim": "pass", "dmarc": "pass"},
+            {"successful": False, "assessment": "MESSAGE SUBMITTED"},
+        )
+        paragraphs = summary.split("\n\n")
+        self.assertEqual(len(paragraphs), 4)
+        self.assertIn("assessment was conducted against the example.test domain", paragraphs[0])
+        self.assertIn("supplied email passed the verification checks", paragraphs[1])
+        self.assertIn("attempt to impersonate example.test did not result in confirmed email delivery", paragraphs[1])
+        self.assertIn("does not establish whether the recipient's security controls blocked", paragraphs[1])
+        self.assertIn("Opportunities for improvement were, however, identified", paragraphs[2])
+        self.assertIn("safeguard for encrypted email delivery to the domain was not identified", paragraphs[2])
+        self.assertIn("Reporting of email delivery security issues was not identified", paragraphs[2])
+        self.assertNotIn("authentication and delivery issues were not identified", summary)
+        self.assertIn("confirmed weaknesses", paragraphs[3])
+
+    def test_invalid_records_are_not_described_as_confirmed_authentication_controls(self):
+        for index, result in (
+            (0, assess_spf("v=spf1 -all\nv=spf1 ~all")),
+            (2, assess_dmarc("v=DMARC1; p=none; p=reject")),
+        ):
+            with self.subTest(control=result["control"]):
+                results = list(self.results)
+                results[index] = result
+                summary = build_executive_summary(
+                    "example.test", results, {"spf": "pass", "dkim": "pass", "dmarc": "pass"}
+                )
+                self.assertNotIn("confirmed that email authentication controls are in place", summary)
+                self.assertIn("Not all controls intended to verify the origin of email could be confirmed", summary)
 
     def test_summary_does_not_treat_inconclusive_results_as_missing_or_passed(self):
         self.results[3] = assess_mta_sts("v=STSv1; id=1", parse_mta_sts_policy(""))
@@ -204,6 +241,8 @@ class ReportingTests(unittest.TestCase):
         self.assertIn("protection for messages in transit could not be confirmed", summary)
         self.assertIn("Reporting of delivery security issues could not be confirmed", summary)
         self.assertNotIn("supplied email passed", summary)
+        self.assertIn("areas requiring further review", summary)
+        self.assertNotIn("confirmed weaknesses", summary)
 
     def test_summary_reports_failed_sample_without_claiming_controls_malfunctioned(self):
         summary = build_executive_summary(
@@ -288,7 +327,7 @@ class ReportingTests(unittest.TestCase):
             "example.test", self.results, {"spf": "pass", "dkim": "pass", "dmarc": "pass"}
         )
         self.assertIn("policy did not request that recipients block messages that failed verification", summary)
-        self.assertIn("areas requiring further review", summary)
+        self.assertIn("confirmed weaknesses", summary)
 
     def test_non_enforcing_policies_are_findings_and_have_actionable_guidance(self):
         self.results[2] = assess_dmarc("v=DMARC1; p=none")
@@ -408,7 +447,7 @@ class ReportingTests(unittest.TestCase):
                 self.assertIn("less restrictive", commentary)
                 self.assertNotIn("monitoring-only policy", commentary)
                 self.assertIn("receiving systems to apply less restrictive protection", summary)
-                self.assertIn("areas requiring further review", summary)
+                self.assertIn("confirmed weaknesses", summary)
                 self.assertIn("DMARC sampling and testing", recommendations)
                 report = render_html("example.test", commentary, recommendations, self.results, [])
                 self.assertIn(f"<strong>{status}</strong>", report)
@@ -464,7 +503,7 @@ class ReportingTests(unittest.TestCase):
             {"successful": False, "assessment": "MESSAGE SUBMITTED"},
         )
         self.assertIn("incomplete or inconclusive for the check used to verify", submitted)
-        self.assertIn("No successful delivery was confirmed", submitted)
+        self.assertIn("did not result in confirmed email delivery", submitted)
         self.assertIn("does not establish whether the recipient's security controls blocked", submitted)
         rejected = build_executive_summary(
             "example.test", self.results, sample,
@@ -472,7 +511,7 @@ class ReportingTests(unittest.TestCase):
         )
         self.assertIn("local mail relay rejected the controlled test message", rejected)
         self.assertIn("recipient's defences could not be assessed", rejected)
-        self.assertNotIn("No successful delivery was confirmed", rejected)
+        self.assertNotIn("did not result in confirmed email delivery", rejected)
 
 
 if __name__ == "__main__":
