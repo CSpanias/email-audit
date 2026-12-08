@@ -48,7 +48,10 @@ def build_executive_summary(domain, results, auth_results=None, spoof_result=Non
     if spoof_delivered:
         summary.append(TEXT["impersonation_delivered"].format(domain=domain))
     elif spoof_result:
-        summary.append(TEXT["impersonation_not_delivered"])
+        key = ("impersonation_relay_rejected"
+               if spoof_result.get("assessment") == "REJECTED BY SMTP RELAY"
+               else "impersonation_not_delivered")
+        summary.append(TEXT[key].format(domain=domain))
 
     issues = []
     if mta["assessment"] == "MISSING":

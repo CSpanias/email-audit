@@ -12,6 +12,7 @@ from rich.text import Text
 from email_audit.constants import (
     DMARC_MAP,
     MTA_MAP,
+    TLS_RPT_MAP,
 )
 
 from email_audit.output.console import (
@@ -141,7 +142,7 @@ def report_configuration_validation(results):
     )
     tls_rpt = next((result for result in results if result["control"] == "TLS-RPT"), None)
     if tls_rpt is not None:
-        table.add_row("TLS-RPT", Text(tls_rpt["assessment"]),
+        table.add_row("TLS-RPT", Text(TLS_RPT_MAP[tls_rpt["assessment"]]),
                       rich_assessment_colour(tls_rpt["assessment"]))
 
     console.print(table)

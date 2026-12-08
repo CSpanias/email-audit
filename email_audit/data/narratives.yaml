@@ -1,10 +1,18 @@
 additional_checks:
+  spf_dns_evidence: "The following SPF DNS evidence was retrieved:"
+  dkim_dns_evidence: "The following DKIM DNS evidence was retrieved for selector `{selector}`:"
+  dkim_sample_dns_evidence: "The following DKIM DNS evidence was retrieved for selector `{selector}` on the supplied email's signing domain `{domain}`:"
+  dmarc_dns_evidence: "The following DMARC DNS evidence was retrieved:"
+  mta_dns_evidence: "The following MTA-STS DNS evidence was retrieved:"
+  mta_policy_evidence: "The following MTA-STS HTTPS policy was retrieved:"
+  tls_rpt_dns_evidence: "The following TLS-RPT DNS evidence was retrieved:"
   spf_unknown: "The SPF configuration could not be determined from the available DNS evidence."
   spf_broad: "The SPF mechanism `{mechanism}` could permit a broad range of senders in an IP address family, despite any later `all` mechanism."
   broad_spf_recommendation: "Replace `{mechanism}` with the specific authorised sending addresses and review the complete SPF policy."
   spf_review_recommendation: "Review the SPF record for validity and assess the complete policy, including DNS-dependent mechanisms."
   dkim_review_recommendation: "Identify the selectors used for legitimate email and verify that their DKIM public keys are valid and accessible."
   dkim_key_unknown: "A DKIM selector was identified, but its public key could not be validated. It may be revoked, malformed or use an unsupported algorithm."
+  dkim_adequate_keys: "The following selectors and public key sizes were identified:"
   dkim_other_key_unknown: "The public key for selector `{selector}` could not be validated and should be reviewed separately."
   dkim_sample_key: "The supplied email identified selector `{selector}` for signing domain `{domain}`. Its DNS key assessment was {assessment}; this does not independently verify the signature or establish DMARC alignment."
   dkim_sample_error: "The supplied email's signing-domain key lookup failed: {error}."
@@ -152,20 +160,19 @@ commentary:
       lead some recipients to apply less restrictive handling to messages that fail DMARC.
     delivery_cause_unconfirmed: The spoofed message's authentication results were not analysed; review its
       headers and the recipient's handling to determine why it was delivered.
-    testing_did_not_identify_evidence_that_a: The spoofing test did not result in confirmed delivery.
-      This does not demonstrate that all spoofed messages would be blocked.
 executive_summary:
   introduction: An email security review was performed against the {domain} domain to assess the
     effectiveness of controls protecting email communications.
-  controls_present: The domain had controls in place to help verify the origin of email.
+  controls_present: The domain published email authentication controls that help recipients
+    distinguish legitimate messages from impersonation.
   controls_present_sample_passed: Email verification controls were identified, and the supplied email
     passed the checks recorded by the receiving system.
   controls_unconfirmed: Not all controls intended to verify the origin of email could be confirmed.
   sample_passed: The checks recorded for the supplied email passed, indicating that the receiving system
     verified that message.
   sample_failed: One or more checks recorded for the supplied email failed and should be investigated.
-  sample_incomplete: The supplied email did not contain enough information to determine the outcome of
-    all relevant checks.
+  sample_incomplete: The authentication results for the supplied email were incomplete or inconclusive,
+    so verification of that message could not be fully assessed.
   sample_not_supplied: No email sample was supplied to provide evidence of these checks in practice.
   sender_protection_monitoring: However, the domain's policy did not request that recipients block
     messages that failed verification.
@@ -178,8 +185,11 @@ executive_summary:
   impersonation_delivered: A separate controlled test successfully delivered a message impersonating
     {domain}. This demonstrates that fraudulent messages can reach recipients, increasing the risk of
     phishing, financial loss and disclosure of sensitive information.
-  impersonation_not_delivered: A separate impersonation test did not result in confirmed delivery.
-    This does not rule out fraudulent messages reaching other recipients.
+  impersonation_not_delivered: A controlled attempt to send a message impersonating {domain} did not
+    confirm delivery. This result is limited to the test performed and does not establish how other
+    recipients would handle similar messages.
+  impersonation_relay_rejected: The local mail relay rejected the controlled test message before it
+    reached the recipient, so the recipient's defences could not be assessed.
   additional_issues: The assessment also identified opportunities to strengthen the protection of email
     communications.
   transport_missing: Additional protection for messages in transit was not identified, which may increase

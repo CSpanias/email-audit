@@ -118,6 +118,21 @@ class CliTests(unittest.TestCase):
         self.assertIn("TLS reporting configuration could not be determined.", output.getvalue())
         self.assertNotIn("Assessment:", output.getvalue())
 
+    def test_configuration_evidence_labels_missing_transport_controls_consistently(self):
+        output = io.StringIO()
+        results = [
+            assess_spf("v=spf1 -all"),
+            assess_dkim("selector1", "", False),
+            assess_dmarc("v=DMARC1; p=reject"),
+            assess_mta_sts("", parse_mta_sts_policy("")),
+            assess_tls_rpt([]),
+        ]
+        with patch("email_audit.output.evidence.console", Console(file=output, width=120)):
+            report_configuration_validation(results)
+        for control in ("MTA-STS", "TLS-RPT"):
+            self.assertTrue(any(control in line and "Not Present" in line
+                                for line in output.getvalue().splitlines()))
+
     def test_dmarc_reduced_coverage_and_invalid_values_are_visible(self):
         for tags, expected in (
             ("p=reject; pct=0", "less restrictively"),

@@ -126,6 +126,10 @@ def assess_dkim_records(records, auth_results=None, selected=None, dns_errors=No
     by_selector = {selector: (selector, record, found) for selector, record, found in records}
     if selected and selected[1] and (selected[2] or selected[0] not in by_selector):
         by_selector[selected[0]] = selected
+    result["dns_records"] = [
+        {"selector": selector, "raw": record}
+        for selector, record, _ in by_selector.values()
+    ]
     for selector, record, found in by_selector.values():
         if not found:
             continue

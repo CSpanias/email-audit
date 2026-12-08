@@ -1,7 +1,8 @@
 """Self-contained HTML assessment report."""
 
-from html import escape
+from html import escape, unescape
 import json
+import re
 from urllib.parse import urlsplit
 
 import markdown
@@ -34,8 +35,14 @@ class _SafeLinksExtension(Extension):
 
 
 def _render_markdown(text):
-    return markdown.markdown(
-        escape(text, quote=False), extensions=["tables", _SafeLinksExtension()]
+    rendered = markdown.markdown(
+        escape(text, quote=False), extensions=["tables", "fenced_code", _SafeLinksExtension()]
+    )
+    return re.sub(
+        r'(<pre><code(?: class="[^"]*")?>)(.*?)(</code></pre>)',
+        lambda match: match.group(1) + unescape(match.group(2)) + match.group(3),
+        rendered,
+        flags=re.DOTALL,
     )
 
 
@@ -94,6 +101,7 @@ def render_html(domain, commentary, recommendations, results, findings, auth_res
     .card, section {{ background: white; border: 1px solid #dce3ed; border-radius: .6rem; padding: 1rem; }}
     .card strong {{ display: block; margin-top: .35rem; }}
     section {{ margin: 1rem 0; line-height: 1.55; overflow-wrap: anywhere; }}
+    pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
     table {{ border-collapse: collapse; width: 100%; }}
     th, td {{ border: 1px solid #dce3ed; padding: .5rem; text-align: left; }}
     .copy-controls {{ display: flex; align-items: center; gap: .75rem; margin: .75rem 0; }}

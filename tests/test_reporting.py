@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from email_audit.dns.dkim import assess_dkim
+from email_audit.dns.dkim import assess_dkim, assess_dkim_records
 from email_audit.dns.dmarc import assess_dmarc
 from email_audit.dns.mta_sts import assess_mta_sts, parse_mta_sts_policy
 from email_audit.dns.spf import assess_spf
@@ -87,6 +87,65 @@ class ReportingTests(unittest.TestCase):
         for key in ("all", "executive", "technical", "recommendations"):
             self.assertIn(f'data-copy="{key}"', report)
 
+    def test_raw_control_evidence_is_in_its_section_and_preserved_in_html(self):
+        self.results[1] = assess_dkim_records([
+            ("selector1", self.dkim_record, True),
+            ("selector2", "unrecognised DKIM response", False),
+        ])
+        policy = "version: STSv1\nmode: enforce\nmx: mail.example.test\nmax_age: 86400"
+        self.results[3] = assess_mta_sts(
+            "v=STSv1; id=1", parse_mta_sts_policy(policy), policy_raw=policy
+        )
+        self.results.append(assess_tls_rpt(["v=TLSRPTv1; rua=mailto:a@example.test"]))
+        commentary = build_commentary("example.test", self.results)
+        for heading, evidence in (
+            ("### Sender Policy Framework (SPF)", self.results[0]["raw"]),
+            ("### DomainKeys Identified Mail (DKIM)", self.dkim_record),
+            ("### DomainKeys Identified Mail (DKIM)", "unrecognised DKIM response"),
+            ("### Domain-based Message Authentication, Reporting and Conformance (DMARC)", self.results[2]["raw"]),
+            ("### Mail Transfer Agent Strict Transport Security (MTA-STS)", self.results[3]["raw"]),
+            ("### Mail Transfer Agent Strict Transport Security (MTA-STS)", policy),
+            ("### SMTP TLS Reporting (TLS-RPT)", self.results[4]["raw"]),
+        ):
+            section = commentary.split(heading, 1)[1].split("\n### ", 1)[0]
+            self.assertIn(f"```text\n{evidence}\n```", section)
+        report = render_html("example.test", commentary, "", self.results, [])
+        self.assertIn('<pre><code class="language-text">v=spf1 -all\n</code></pre>', report)
+
+    def test_external_email_sample_dkim_record_is_labelled_with_its_signing_domain(self):
+        sample = {
+            "dkim_selector": "external",
+            "dkim_domain": "sender.example.test",
+            "dkim_sample_key": assess_dkim("external", self.dkim_record, True),
+        }
+        commentary = build_commentary("example.test", self.results, sample)
+        self.assertIn(
+            "selector `external` on the supplied email's signing domain `sender.example.test`:\n\n"
+            f"```text\n{self.dkim_record}\n```", commentary
+        )
+
+    def test_raw_evidence_escapes_markup_and_cannot_close_its_code_block(self):
+        raw = "v=spf1 <script>alert(1)</script> &amp; ``` -all"
+        self.results[0] = assess_spf(raw)
+        commentary = build_commentary("example.test", self.results)
+        self.assertIn(f"````text\n{raw}\n````", commentary)
+        report = render_html("example.test", commentary, "", self.results, [])
+        self.assertIn("v=spf1 &lt;script&gt;alert(1)&lt;/script&gt; &amp;amp; ``` -all", report)
+        self.assertNotIn("<script>alert(1)</script>", report)
+        self.assertIn(f"````text\\n{raw}", json.dumps(json.loads(
+            re.search(r'<script id="markdown-data" type="application/json">(.*?)</script>',
+                      report, re.DOTALL).group(1))["technical"]))
+
+    def test_missing_records_do_not_produce_evidence_blocks(self):
+        self.results = [
+            assess_spf(""), assess_dkim("", "", False),
+            assess_dmarc(""), assess_mta_sts("", parse_mta_sts_policy("")),
+            assess_tls_rpt([]),
+        ]
+        commentary = build_commentary("example.test", self.results)
+        self.assertNotIn("DNS evidence was retrieved", commentary)
+        self.assertNotIn("```text", commentary)
+
     def test_spoof_result_is_reflected_in_html_summary(self):
         report = render_html(
             "example.test", "", "", self.results, [],
@@ -119,7 +178,7 @@ class ReportingTests(unittest.TestCase):
         summary = build_executive_summary(
             "example.test", self.results, {"spf": "pass", "dkim": "temperror"}
         )
-        self.assertIn("did not contain enough information", summary)
+        self.assertIn("authentication results for the supplied email were incomplete or inconclusive", summary)
         self.assertIn("protection for messages in transit could not be confirmed", summary)
         self.assertIn("Reporting of delivery security issues could not be confirmed", summary)
         self.assertNotIn("supplied email passed", summary)
@@ -140,18 +199,20 @@ class ReportingTests(unittest.TestCase):
         self.assertIn("not fully enforced", summary)
         self.assertIn("Reporting of email delivery security issues was not configured correctly", summary)
 
-    def test_tls_rpt_summary_uses_title_case_for_status(self):
-        for records, error, expected in (
-            ([], None, "Missing"),
-            (["v=TLSRPTv1; rua=mailto:a@example.test"], None, "Present"),
-            (["v=TLSRPTv1; rua=invalid"], None, "Invalid"),
-            ([], "timeout", "Unknown"),
+    def test_tls_rpt_summary_uses_consistent_configuration_labels(self):
+        self.results[3] = assess_mta_sts("", parse_mta_sts_policy(""))
+        for records, error, expected, assessment in (
+            ([], None, "Not Present", "MISSING"),
+            (["v=TLSRPTv1; rua=mailto:a@example.test"], None, "Present", "PRESENT"),
+            (["v=TLSRPTv1; rua=invalid"], None, "Invalid", "INVALID"),
+            ([], "timeout", "Unknown", "UNKNOWN"),
         ):
             with self.subTest(expected=expected):
                 result = assess_tls_rpt(records, error)
                 commentary = build_commentary("example.test", self.results + [result])
                 self.assertIn(f"| TLS-RPT | {expected} |", commentary)
-                self.assertEqual(result["assessment"], expected.upper())
+                self.assertIn("| MTA-STS | Not Present", commentary)
+                self.assertEqual(result["assessment"], assessment)
 
     def test_tls_rpt_commentary_explains_purpose_and_publication_limit(self):
         tls_rpt = assess_tls_rpt(["v=TLSRPTv1; rua=mailto:a@example.test"])
@@ -246,10 +307,24 @@ class ReportingTests(unittest.TestCase):
 
         self.assertIn("Selector Present (2048-bit RSA)", commentary)
         self.assertIn(
-            "DKIM selector `selector1` uses a 2048-bit RSA public key.", commentary
+            "The following selectors and public key sizes were identified:\n\n"
+            "- `selector1`: 2048-bit RSA public key.", commentary
         )
         report = render_html("example.test", commentary, "", self.results, [])
         self.assertIn("2048-bit RSA", report)
+
+    def test_dkim_key_list_groups_adequate_selectors_and_retains_weak_warning(self):
+        self.results[1]["key_observations"] = [
+            {"selector": "selector1", "key_assessment": "ADEQUATE", "key_bits": 2048},
+            {"selector": "selector2", "key_assessment": "ADEQUATE", "key_bits": 2048},
+            {"selector": "old", "key_assessment": "WEAK", "key_bits": 1024},
+        ]
+        commentary = build_commentary("example.test", self.results)
+        self.assertIn(
+            "- `selector1`: 2048-bit RSA public key.\n"
+            "- `selector2`: 2048-bit RSA public key.", commentary
+        )
+        self.assertIn("DKIM selector `old` uses a 1024-bit RSA public key", commentary)
 
     def test_spf_policies_are_formatted_as_inline_code(self):
         for policy in ("-all", "~all", "+all"):
@@ -332,12 +407,29 @@ class ReportingTests(unittest.TestCase):
         self.assertIn("No DMARC policy was identified", spoof_section)
         self.assertNotIn("records were identified", spoof_section)
 
-    def test_unconfirmed_spoof_delivery_does_not_claim_a_policy_explanation(self):
-        self.results[2] = assess_dmarc("v=DMARC1; p=none")
-        commentary = build_commentary("example.test", self.results, spoof_result={"successful": False})
-        spoof_section = commentary.split("### Controlled Spoofing Assessment", 1)[1]
-        self.assertIn("did not result in confirmed delivery", spoof_section)
-        self.assertNotIn("The DMARC policy is", spoof_section)
+    def test_unconfirmed_spoof_delivery_has_no_technical_section(self):
+        for spoof_result in (None, {}, {"successful": False},
+                             {"successful": False, "assessment": "REJECTED BY SMTP RELAY"}):
+            with self.subTest(spoof_result=spoof_result):
+                commentary = build_commentary("example.test", self.results, spoof_result=spoof_result)
+                self.assertNotIn("### Controlled Spoofing Assessment", commentary)
+
+    def test_unconfirmed_spoof_summary_distinguishes_relay_rejection(self):
+        sample = {"spf": "pass", "dkim": "temperror"}
+        submitted = build_executive_summary(
+            "example.test", self.results, sample,
+            {"successful": False, "assessment": "MESSAGE SUBMITTED"},
+        )
+        self.assertIn("authentication results for the supplied email were incomplete or inconclusive", submitted)
+        self.assertIn("did not confirm delivery", submitted)
+        self.assertIn("does not establish how other recipients", submitted)
+        rejected = build_executive_summary(
+            "example.test", self.results, sample,
+            {"successful": False, "assessment": "REJECTED BY SMTP RELAY"},
+        )
+        self.assertIn("local mail relay rejected the controlled test message", rejected)
+        self.assertIn("recipient's defences could not be assessed", rejected)
+        self.assertNotIn("did not confirm delivery", rejected)
 
 
 if __name__ == "__main__":

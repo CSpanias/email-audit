@@ -54,6 +54,10 @@ skipped. Submission is not proof of delivery: confirm delivery at the recipient
 when prompted. Postfix started by the tool is stopped when the assessment ends,
 including on errors. 
 
+The technical report includes a controlled spoofing assessment only when
+delivery is confirmed. An unconfirmed attempt is summarised separately, without
+assuming that the recipient blocked the message.
+
 If an SMTP relay was already running, the tool asks whether to stop the local 
 Postfix service; without confirmation it is left running. Messages still queued 
 when Postfix is stopped may not be delivered until it is started again.
@@ -67,7 +71,9 @@ for its report and findings, for example:
 - `<domain>-<timestamp>.html`: a self-contained report with control assessments,
   executive summary, technical commentary and recommendations. Use the
   per-section or combined copy controls to copy the report narrative as
-  Markdown; clipboard access depends on browser permissions.
+  Markdown; clipboard access depends on browser permissions. The technical
+  commentary includes retrieved DNS records and the MTA-STS HTTPS policy as
+  evidence when available.
 - `<domain>-<timestamp>.json`: findings, by default.
 
 When an email sample is supplied, its SPF, DKIM and DMARC authentication

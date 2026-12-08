@@ -5,10 +5,12 @@ Builds the technical commentary section of the assessment report,
 including control-specific observations and supporting evidence.
 """
 
+import re
 
 from email_audit.constants import (
     DMARC_MAP,
     MTA_MAP,
+    TLS_RPT_MAP,
 )
 
 from email_audit.dns.dkim import weak_dkim_keys
@@ -39,7 +41,7 @@ def build_commentary(domain, results, auth_results=None, spoof_result=None):
     tls_rpt = next((result for result in results if result["control"] == "TLS-RPT"), None)
     _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt)
     _build_spf_commentary(text, spf, auth_results)
-    _build_dkim_commentary(text, dkim, auth_results)
+    _build_dkim_commentary(text, dkim, auth_results, domain)
     _build_dmarc_commentary(text, dmarc)
     _build_mta_sts_commentary(text, mta)
     _build_additional_commentary(text, results)
@@ -56,11 +58,22 @@ def _build_additional_commentary(text, results):
     text.extend([
         ADDITIONAL["tls_rpt_heading"], "",
         CONTROL_DEFINITIONS["TLS-RPT"], "",
+    ])
+    _append_raw_evidence(text, ADDITIONAL["tls_rpt_dns_evidence"], tls_rpt.get("raw"))
+    text.extend([
         ADDITIONAL[f"tls_rpt_{status}"].format(
             reason=tls_rpt["breakdown"][0] if tls_rpt["breakdown"] else ""
         ),
         "",
     ])
+
+
+def _append_raw_evidence(text, label, raw):
+    if not raw:
+        return
+    longest = max((len(match) for match in re.findall(r"`+", raw)), default=0)
+    fence = "`" * max(3, longest + 1)
+    text.extend([label, "", f"{fence}text", raw, fence, ""])
 
 
 # ---------------------------------------------------------------------------
@@ -121,7 +134,7 @@ def _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt):
     text.append(f"| DMARC   | {dmarc_config} |")
     text.append(f"| MTA-STS | {mta_config}   |")
     if tls_rpt is not None:
-        text.append(f"| TLS-RPT | {tls_rpt['assessment'].capitalize()} |")
+        text.append(f"| TLS-RPT | {TLS_RPT_MAP[tls_rpt['assessment']]} |")
 
     text.append("")
 
@@ -139,6 +152,8 @@ def _build_spf_commentary(text, spf, auth_results):
 
     text.append(CONTROL_DEFINITIONS["SPF"])
     text.append("")
+
+    _append_raw_evidence(text, ADDITIONAL["spf_dns_evidence"], spf.get("raw"))
 
     if spf["assessment"] == "SECURE":
 
@@ -253,7 +268,7 @@ def _build_spf_commentary(text, spf, auth_results):
 # ---------------------------------------------------------------------------
 # DKIM Commentary
 # ---------------------------------------------------------------------------
-def _build_dkim_commentary(text, dkim, auth_results):
+def _build_dkim_commentary(text, dkim, auth_results, domain):
     """
     Build the DKIM technical commentary section.
     """
@@ -263,6 +278,22 @@ def _build_dkim_commentary(text, dkim, auth_results):
 
     text.append(CONTROL_DEFINITIONS["DKIM"])
     text.append("")
+
+    records = dkim.get("dns_records")
+    if records is None:
+        records = [{"selector": dkim.get("selector", ""), "raw": dkim.get("raw", "")}]
+    for record in records:
+        _append_raw_evidence(
+            text, ADDITIONAL["dkim_dns_evidence"].format(selector=record["selector"]),
+            record["raw"],
+        )
+    if (auth_results and auth_results.get("dkim_sample_key")
+            and auth_results.get("dkim_domain", "").rstrip(".").lower() != domain.rstrip(".").lower()):
+        _append_raw_evidence(
+            text, ADDITIONAL["dkim_sample_dns_evidence"].format(
+                selector=auth_results["dkim_selector"], domain=auth_results["dkim_domain"]),
+            auth_results["dkim_sample_key"].get("raw"),
+        )
 
     if dkim["assessment"] == "PRESENT":
         text.append(TEXT['_build_dkim_commentary']['dkim_key_discovered'])
@@ -278,13 +309,14 @@ def _build_dkim_commentary(text, dkim, auth_results):
             TEXT['_build_dkim_commentary']['as_a_result_assurance_regarding_the_authenticity']
         )
 
-    for key in dkim.get("key_observations", [dkim]):
-        if key.get("key_assessment") == "ADEQUATE" and key.get("key_bits"):
-            text.extend([
-                "",
-                f"DKIM selector `{key['selector']}` uses a "
-                f"{key['key_bits']}-bit RSA public key.",
-            ])
+    adequate_keys = [
+        key for key in dkim.get("key_observations", [dkim])
+        if key.get("key_assessment") == "ADEQUATE" and key.get("key_bits")
+    ]
+    if adequate_keys:
+        text.extend(["", ADDITIONAL["dkim_adequate_keys"], ""])
+        for key in adequate_keys:
+            text.append(f"- `{key['selector']}`: {key['key_bits']}-bit RSA public key.")
 
     for key in weak_dkim_keys(dkim):
         text.extend([
@@ -323,6 +355,8 @@ def _build_dmarc_commentary(text, dmarc):
 
     text.append(CONTROL_DEFINITIONS["DMARC"])
     text.append("")
+
+    _append_raw_evidence(text, ADDITIONAL["dmarc_dns_evidence"], dmarc.get("raw"))
 
     tags = dmarc.get("tags", {})
 
@@ -446,6 +480,9 @@ def _build_mta_sts_commentary(text, mta):
     text.append(CONTROL_DEFINITIONS["MTA-STS"])
     text.append("")
 
+    _append_raw_evidence(text, ADDITIONAL["mta_dns_evidence"], mta.get("raw"))
+    _append_raw_evidence(text, ADDITIONAL["mta_policy_evidence"], mta.get("policy_raw"))
+
     mta_policy = mta.get("policy", {})
 
     if mta["assessment"] == "SECURE":
@@ -537,40 +574,29 @@ def _build_spoofing_commentary(text, spoof_result, spf, dkim, dmarc):
     Build the spoofing assessment commentary section.
     """
 
-    if not spoof_result:
+    if not spoof_result or not spoof_result.get("successful"):
         return
 
     text.append(TEXT['_build_spoofing_commentary']['controlled_spoofing_assessment'])
     text.append("")
 
-    if spoof_result.get("successful"):
-
-        text.append(
-            TEXT['_build_spoofing_commentary']['a_controlled_spoofing_assessment_identified_that_an']
-        )
-
-        text.append("")
-
-        spoof_text = TEXT['_build_spoofing_commentary']
-        if (
-            bool(spf["raw"])
-            and dkim["assessment"] == "PRESENT"
-            and bool(dmarc["raw"])
-        ):
-            text.append(spoof_text["controls_present"])
-        else:
-            text.append(spoof_text["controls_unconfirmed"])
-
-        if dmarc.get("coverage_limited"):
-            text.append(spoof_text["dmarc_limited"].format(policy=dmarc["tags"]["p"]))
-        else:
-            text.append(spoof_text[f"dmarc_{dmarc['assessment'].lower()}"])
-        text.append(spoof_text["delivery_cause_unconfirmed"])
-
+    text.append(
+        TEXT['_build_spoofing_commentary']['a_controlled_spoofing_assessment_identified_that_an']
+    )
+    text.append("")
+    spoof_text = TEXT['_build_spoofing_commentary']
+    if (
+        bool(spf["raw"])
+        and dkim["assessment"] == "PRESENT"
+        and bool(dmarc["raw"])
+    ):
+        text.append(spoof_text["controls_present"])
     else:
+        text.append(spoof_text["controls_unconfirmed"])
 
-        text.append(
-            TEXT['_build_spoofing_commentary']['testing_did_not_identify_evidence_that_a']
-        )
-
+    if dmarc.get("coverage_limited"):
+        text.append(spoof_text["dmarc_limited"].format(policy=dmarc["tags"]["p"]))
+    else:
+        text.append(spoof_text[f"dmarc_{dmarc['assessment'].lower()}"])
+    text.append(spoof_text["delivery_cause_unconfirmed"])
     text.append("")

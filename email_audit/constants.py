@@ -34,6 +34,13 @@ DMARC_MAP = {
     "none": "Monitoring"
 }
 
+TLS_RPT_MAP = {
+    "MISSING": "Not Present",
+    "PRESENT": "Present",
+    "INVALID": "Invalid",
+    "UNKNOWN": "Unknown",
+}
+
 # ---------------------------------------------------------------------------
 # Domain-based Message Authentication, Reporting and Conformance (DMARC) 
 # reporting values.

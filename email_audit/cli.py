@@ -250,6 +250,7 @@ def _run_assessment(cleanup):
             mta_policy,
             mta_error,
             mta_policy_error,
+            policy_raw=mta_policy_raw,
         ),
         assess_tls_rpt(tls_rpt_records, tls_rpt_error),
     ]

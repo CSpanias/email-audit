@@ -105,7 +105,7 @@ def parse_mta_sts_policy(policy):
 # ---------------------------------------------------------------------------
 # MTA-STS Assessment
 # ---------------------------------------------------------------------------
-def assess_mta_sts(record, policy, dns_error=None, policy_error=None):
+def assess_mta_sts(record, policy, dns_error=None, policy_error=None, policy_raw=""):
     """
     Assess the security posture of an MTA-STS deployment.
 
@@ -121,6 +121,8 @@ def assess_mta_sts(record, policy, dns_error=None, policy_error=None):
         "impact": "",
         "assessment": "UNKNOWN",
     }
+    if policy_raw:
+        result["policy_raw"] = policy_raw
 
     if dns_error is not None:
         result["breakdown"].append(f"DNS lookup failed: {dns_error}")
