@@ -124,6 +124,27 @@ class ReportingTests(unittest.TestCase):
             f"```text\n{self.dkim_record}\n```", commentary
         )
 
+    def test_dkim_records_share_a_heading_in_selector_order(self):
+        for count, heading in (
+            (1, "selector `selector1`:"),
+            (2, "selectors `selector1` and `selector2`, respectively:"),
+            (3, "selectors `selector1`, `selector2` and `selector3`, respectively:"),
+        ):
+            with self.subTest(count=count):
+                records = [
+                    (f"selector{index}", f"record {index}", False)
+                    for index in range(1, count + 1)
+                ]
+                self.results[1] = assess_dkim_records(records)
+                commentary = build_commentary("example.test", self.results)
+                section = commentary.split("### DomainKeys Identified Mail (DKIM)", 1)[1]
+                section = section.split("\n### ", 1)[0]
+                self.assertIn(f"DKIM DNS evidence was retrieved for {heading}", section)
+                blocks = "\n\n".join(f"```text\nrecord {index}\n```"
+                                     for index in range(1, count + 1))
+                self.assertIn(blocks, section)
+                self.assertEqual(section.count("DKIM DNS evidence was retrieved"), 1)
+
     def test_raw_evidence_escapes_markup_and_cannot_close_its_code_block(self):
         raw = "v=spf1 <script>alert(1)</script> &amp; ``` -all"
         self.results[0] = assess_spf(raw)
@@ -178,7 +199,8 @@ class ReportingTests(unittest.TestCase):
         summary = build_executive_summary(
             "example.test", self.results, {"spf": "pass", "dkim": "temperror"}
         )
-        self.assertIn("authentication results for the supplied email were incomplete or inconclusive", summary)
+        self.assertIn("incomplete or inconclusive for the check used to verify the message's digital signature", summary)
+        self.assertIn("the check used to apply the domain's email authentication policy", summary)
         self.assertIn("protection for messages in transit could not be confirmed", summary)
         self.assertIn("Reporting of delivery security issues could not be confirmed", summary)
         self.assertNotIn("supplied email passed", summary)
@@ -189,6 +211,26 @@ class ReportingTests(unittest.TestCase):
         )
         self.assertIn("checks recorded for the supplied email failed", summary)
         self.assertNotIn("functioning as intended", summary)
+
+    def test_summary_identifies_each_inconclusive_sample_check_even_with_a_failure(self):
+        cases = (
+            ({"spf": "unknown", "dkim": "pass", "dmarc": "pass"},
+             ("identify authorised sending systems",), ()),
+            ({"spf": "pass", "dkim": "temperror", "dmarc": "pass"},
+             ("verify the message's digital signature",), ()),
+            ({"spf": "pass", "dkim": "pass", "dmarc": "unknown"},
+             ("apply the domain's email authentication policy",), ()),
+            ({"spf": "fail", "dkim": "unknown", "dmarc": "temperror"},
+             ("verify the message's digital signature", "apply the domain's email authentication policy"),
+             ("checks recorded for the supplied email failed",)),
+        )
+        for sample, checks, additional in cases:
+            with self.subTest(sample=sample):
+                summary = build_executive_summary("example.test", self.results, sample)
+                for phrase in checks + additional:
+                    self.assertIn(phrase, summary)
+                if sample["spf"] == "fail":
+                    self.assertNotIn("identify authorised sending systems", summary)
 
     def test_summary_handles_no_sample_and_non_enforcing_transport(self):
         self.results[3] = assess_mta_sts("v=STSv1; id=1", parse_mta_sts_policy(
@@ -307,9 +349,10 @@ class ReportingTests(unittest.TestCase):
 
         self.assertIn("Selector Present (2048-bit RSA)", commentary)
         self.assertIn(
-            "The following selectors and public key sizes were identified:\n\n"
+            "The RSA public key sizes for the identified selectors were as follows:\n\n"
             "- `selector1`: 2048-bit RSA public key.", commentary
         )
+        self.assertNotIn("a corresponding public key was successfully retrieved", commentary)
         report = render_html("example.test", commentary, "", self.results, [])
         self.assertIn("2048-bit RSA", report)
 
@@ -420,16 +463,16 @@ class ReportingTests(unittest.TestCase):
             "example.test", self.results, sample,
             {"successful": False, "assessment": "MESSAGE SUBMITTED"},
         )
-        self.assertIn("authentication results for the supplied email were incomplete or inconclusive", submitted)
-        self.assertIn("did not confirm delivery", submitted)
-        self.assertIn("does not establish how other recipients", submitted)
+        self.assertIn("incomplete or inconclusive for the check used to verify", submitted)
+        self.assertIn("No successful delivery was confirmed", submitted)
+        self.assertIn("does not establish whether the recipient's security controls blocked", submitted)
         rejected = build_executive_summary(
             "example.test", self.results, sample,
             {"successful": False, "assessment": "REJECTED BY SMTP RELAY"},
         )
         self.assertIn("local mail relay rejected the controlled test message", rejected)
         self.assertIn("recipient's defences could not be assessed", rejected)
-        self.assertNotIn("did not confirm delivery", rejected)
+        self.assertNotIn("No successful delivery was confirmed", rejected)
 
 
 if __name__ == "__main__":

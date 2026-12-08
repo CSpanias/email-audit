@@ -352,6 +352,24 @@ class EmailSampleTests(unittest.TestCase):
                     result = parse_eml_file("sample.eml")
                 self.assertEqual(tuple(result[name] for name in ("spf", "dkim", "dmarc")), expected)
 
+    def test_authentication_header_without_service_identifier_reads_first_method(self):
+        cases = (
+            ("spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=example.test; dkim=pass; dmarc=pass",
+             ("pass", "pass", "pass")),
+            ("spf=pass smtp.mailfrom=example.test; spf=fail; dkim=pass",
+             ("unknown", "pass", "unknown")),
+            ("spf=pass; dkim=pass; dmarc=pass",
+             ("unknown", "pass", "pass")),
+            ("spf=pass (smtp.mailfrom=example.test); dkim=pass",
+             ("unknown", "pass", "unknown")),
+        )
+        for header, expected in cases:
+            with self.subTest(header=header):
+                data = f"Authentication-Results: {header}\n\n".encode()
+                with patch("builtins.open", side_effect=lambda *args, **kwargs: io.BytesIO(data)):
+                    result = parse_eml_file("sample.eml")
+                self.assertEqual(tuple(result[name] for name in ("spf", "dkim", "dmarc")), expected)
+
 
 class TlsRptTests(unittest.TestCase):
     def test_valid_records_and_unrelated_txt(self):

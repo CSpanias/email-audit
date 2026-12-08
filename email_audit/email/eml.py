@@ -44,11 +44,16 @@ def _authentication_results(header):
         return {}
     parts.append("".join(current))
     values = {"spf": set(), "dkim": set(), "dmarc": set()}
-    for part in parts[1:]:
-        match = re.match(
-            r"^\s*(spf|dkim|dmarc)(?:/[0-9]+)?\s*=\s*([a-z0-9_-]+)(?=\s|$)",
-            part, re.IGNORECASE,
-        )
+    method_pattern = re.compile(
+        r"^\s*(spf|dkim|dmarc)(?:/[0-9]+)?\s*=\s*([a-z0-9_-]+)(?=\s|$)",
+        re.IGNORECASE,
+    )
+    first_is_result = (
+        method_pattern.match(parts[0])
+        and re.search(r"\b(?:smtp|header|policy)\.[a-z0-9_-]+\s*=", parts[0], re.IGNORECASE)
+    )
+    for part in parts[0 if first_is_result else 1:]:
+        match = method_pattern.match(part)
         if match:
             method, value = (item.lower() for item in match.groups())
             values[method].add(value)

@@ -28,10 +28,18 @@ def build_executive_summary(domain, results, auth_results=None, spoof_result=Non
     if sample_passed:
         if not controls_present:
             evidence.append(TEXT["sample_passed"])
-    elif "fail" in authentication:
-        evidence.append(TEXT["sample_failed"])
     elif auth_results:
-        evidence.append(TEXT["sample_incomplete"])
+        if "fail" in authentication:
+            evidence.append(TEXT["sample_failed"])
+        incomplete = [
+            TEXT[f"sample_check_{control}"]
+            for control, result in zip(("spf", "dkim", "dmarc"), authentication)
+            if result not in ("pass", "fail")
+        ]
+        if incomplete:
+            checks = (incomplete[0] if len(incomplete) == 1 else
+                      ", ".join(incomplete[:-1]) + " and " + incomplete[-1])
+            evidence.append(TEXT["sample_incomplete"].format(checks=checks))
     else:
         evidence.append(TEXT["sample_not_supplied"])
     if dmarc.get("coverage_limited"):

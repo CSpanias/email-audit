@@ -1,6 +1,7 @@
 additional_checks:
   spf_dns_evidence: "The following SPF DNS evidence was retrieved:"
-  dkim_dns_evidence: "The following DKIM DNS evidence was retrieved for selector `{selector}`:"
+  dkim_dns_evidence: "The following DKIM DNS evidence was retrieved for selector {selector}:"
+  dkim_dns_evidence_multiple: "The following DKIM DNS evidence was retrieved for selectors {selectors}, respectively:"
   dkim_sample_dns_evidence: "The following DKIM DNS evidence was retrieved for selector `{selector}` on the supplied email's signing domain `{domain}`:"
   dmarc_dns_evidence: "The following DMARC DNS evidence was retrieved:"
   mta_dns_evidence: "The following MTA-STS DNS evidence was retrieved:"
@@ -12,7 +13,7 @@ additional_checks:
   spf_review_recommendation: "Review the SPF record for validity and assess the complete policy, including DNS-dependent mechanisms."
   dkim_review_recommendation: "Identify the selectors used for legitimate email and verify that their DKIM public keys are valid and accessible."
   dkim_key_unknown: "A DKIM selector was identified, but its public key could not be validated. It may be revoked, malformed or use an unsupported algorithm."
-  dkim_adequate_keys: "The following selectors and public key sizes were identified:"
+  dkim_adequate_keys: "The RSA public key sizes for the identified selectors were as follows:"
   dkim_other_key_unknown: "The public key for selector `{selector}` could not be validated and should be reviewed separately."
   dkim_sample_key: "The supplied email identified selector `{selector}` for signing domain `{domain}`. Its DNS key assessment was {assessment}; this does not independently verify the signature or establish DMARC alignment."
   dkim_sample_error: "The supplied email's signing-domain key lookup failed: {error}."
@@ -171,8 +172,11 @@ executive_summary:
   sample_passed: The checks recorded for the supplied email passed, indicating that the receiving system
     verified that message.
   sample_failed: One or more checks recorded for the supplied email failed and should be investigated.
-  sample_incomplete: The authentication results for the supplied email were incomplete or inconclusive,
-    so verification of that message could not be fully assessed.
+  sample_incomplete: The authentication results for the supplied email were incomplete or inconclusive
+    for {checks}.
+  sample_check_spf: the check used to identify authorised sending systems
+  sample_check_dkim: the check used to verify the message's digital signature
+  sample_check_dmarc: the check used to apply the domain's email authentication policy
   sample_not_supplied: No email sample was supplied to provide evidence of these checks in practice.
   sender_protection_monitoring: However, the domain's policy did not request that recipients block
     messages that failed verification.
@@ -185,9 +189,9 @@ executive_summary:
   impersonation_delivered: A separate controlled test successfully delivered a message impersonating
     {domain}. This demonstrates that fraudulent messages can reach recipients, increasing the risk of
     phishing, financial loss and disclosure of sensitive information.
-  impersonation_not_delivered: A controlled attempt to send a message impersonating {domain} did not
-    confirm delivery. This result is limited to the test performed and does not establish how other
-    recipients would handle similar messages.
+  impersonation_not_delivered: No successful delivery was confirmed during a controlled attempt to
+    impersonate {domain}. The test does not establish whether the recipient's security controls blocked
+    the message.
   impersonation_relay_rejected: The local mail relay rejected the controlled test message before it
     reached the recipient, so the recipient's defences could not be assessed.
   additional_issues: The assessment also identified opportunities to strengthen the protection of email

@@ -73,7 +73,9 @@ def _append_raw_evidence(text, label, raw):
         return
     longest = max((len(match) for match in re.findall(r"`+", raw)), default=0)
     fence = "`" * max(3, longest + 1)
-    text.extend([label, "", f"{fence}text", raw, fence, ""])
+    if label:
+        text.extend([label, ""])
+    text.extend([f"{fence}text", raw, fence, ""])
 
 
 # ---------------------------------------------------------------------------
@@ -282,11 +284,17 @@ def _build_dkim_commentary(text, dkim, auth_results, domain):
     records = dkim.get("dns_records")
     if records is None:
         records = [{"selector": dkim.get("selector", ""), "raw": dkim.get("raw", "")}]
+    records = [record for record in records if record["raw"]]
+    if records:
+        selectors = [f"`{record['selector']}`" for record in records]
+        if len(selectors) == 1:
+            label = ADDITIONAL["dkim_dns_evidence"].format(selector=selectors[0])
+        else:
+            names = ", ".join(selectors[:-1]) + " and " + selectors[-1]
+            label = ADDITIONAL["dkim_dns_evidence_multiple"].format(selectors=names)
+        text.extend([label, ""])
     for record in records:
-        _append_raw_evidence(
-            text, ADDITIONAL["dkim_dns_evidence"].format(selector=record["selector"]),
-            record["raw"],
-        )
+        _append_raw_evidence(text, None, record["raw"])
     if (auth_results and auth_results.get("dkim_sample_key")
             and auth_results.get("dkim_domain", "").rstrip(".").lower() != domain.rstrip(".").lower()):
         _append_raw_evidence(
@@ -295,7 +303,7 @@ def _build_dkim_commentary(text, dkim, auth_results, domain):
             auth_results["dkim_sample_key"].get("raw"),
         )
 
-    if dkim["assessment"] == "PRESENT":
+    if dkim["assessment"] == "PRESENT" and not records:
         text.append(TEXT['_build_dkim_commentary']['dkim_key_discovered'])
 
     elif dkim["assessment"] == "UNKNOWN":

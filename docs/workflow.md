@@ -33,7 +33,10 @@ for that signing domain, which may differ from the target.
 Authentication results are taken from the first `Authentication-Results`
 header, not independently verified. Supply a message from a trusted receiving
 system. Conflicting results for the same method are reported as unknown; the
-tool does not establish which signature a reported DKIM result refers to.
+tool does not establish which signature a reported DKIM result refers to. If
+the header omits its authentication-service identifier, the first method is
+read when it includes an authentication property; an ambiguous first field is
+not treated as a result.
 
 The spoofing test displays a concise outcome by default. Use `--verbose` to
 show the sender, recipient, subject and full impact details.
