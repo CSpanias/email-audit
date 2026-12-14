@@ -39,7 +39,7 @@ def build_commentary(domain, results, auth_results=None, spoof_result=None):
     text.append("")
 
     tls_rpt = next((result for result in results if result["control"] == "TLS-RPT"), None)
-    _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt)
+    _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt, auth_results)
     _build_spf_commentary(text, spf, auth_results)
     _build_dkim_commentary(text, dkim, auth_results, domain)
     _build_dmarc_commentary(text, dmarc)
@@ -81,7 +81,7 @@ def _append_raw_evidence(text, label, raw):
 # ---------------------------------------------------------------------------
 # Controls Configuration Summary
 # ---------------------------------------------------------------------------
-def _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt):
+def _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt, auth_results=None):
     """
     Build the controls configuration summary table.
     """
@@ -129,16 +129,37 @@ def _build_summary_table(text, spf, dkim, dmarc, mta, tls_rpt):
     mta_config = ("Unknown" if mta["assessment"] == "UNKNOWN" else
                   MTA_MAP.get(mode, "Not Present" if mta["assessment"] == "MISSING" else "Unknown"))
 
-    text.append("| Control  | Configuration  |")
-    text.append("|----------|----------------|")
-    text.append(f"| SPF     | {spf_config}   |")
-    text.append(f"| DKIM    | {dkim_config}  |")
-    text.append(f"| DMARC   | {dmarc_config} |")
-    text.append(f"| MTA-STS | {mta_config}   |")
+    if auth_results:
+        text.append("| Control  | Configuration  | Email Sample Result |")
+        text.append("|----------|----------------|---------------------|")
+        text.append(
+            f"| SPF     | {spf_config}   | {(auth_results.get('spf') or 'unknown').upper()} |"
+        )
+        text.append(
+            f"| DKIM    | {dkim_config}  | {(auth_results.get('dkim') or 'unknown').upper()} |"
+        )
+        text.append(
+            f"| DMARC   | {dmarc_config} | {(auth_results.get('dmarc') or 'unknown').upper()} |"
+        )
+        text.append(f"| MTA-STS | {mta_config}   | N/A |")
+    else:
+        text.append("| Control  | Configuration  |")
+        text.append("|----------|----------------|")
+        text.append(f"| SPF     | {spf_config}   |")
+        text.append(f"| DKIM    | {dkim_config}  |")
+        text.append(f"| DMARC   | {dmarc_config} |")
+        text.append(f"| MTA-STS | {mta_config}   |")
     if tls_rpt is not None:
-        text.append(f"| TLS-RPT | {TLS_RPT_MAP[tls_rpt['assessment']]} |")
+        tls_rpt_config = TLS_RPT_MAP[tls_rpt["assessment"]]
+        if auth_results:
+            text.append(f"| TLS-RPT | {tls_rpt_config} | N/A |")
+        else:
+            text.append(f"| TLS-RPT | {tls_rpt_config} |")
 
     text.append("")
+    if auth_results:
+        text.append(TEXT["_build_summary_table"]["email_authentication_results_note"])
+        text.append("")
 
 
 # ---------------------------------------------------------------------------

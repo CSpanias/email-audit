@@ -68,6 +68,25 @@ class ReportingTests(unittest.TestCase):
         self.assertNotIn("<img", report)
         self.assertNotIn('href="javascript:', report)
 
+    def test_html_summary_table_includes_email_sample_results_when_supplied(self):
+        results = self.results + [assess_tls_rpt([])]
+        sample = {"spf": "pass", "dkim": "pass", "dmarc": "pass"}
+        commentary = build_commentary("example.test", results, sample)
+        report = render_html("example.test", commentary, "", results, [], sample)
+
+        self.assertIn("<th>Email Sample Result</th>", report)
+        self.assertEqual(report.count("<td>PASS</td>"), 3)
+        self.assertEqual(report.count("<td>N/A</td>"), 2)
+        self.assertIn("Authentication-Results", report)
+        self.assertIn("reflect the receiving mail system's reported evaluation", report)
+
+    def test_html_summary_table_omits_email_sample_results_without_sample(self):
+        commentary = build_commentary("example.test", self.results)
+        report = render_html("example.test", commentary, "", self.results, [])
+
+        self.assertNotIn("Email Sample Result", report)
+        self.assertNotIn("Authentication-Results", report)
+
     def test_copy_controls_preserve_markdown_and_escape_script_data(self):
         commentary = "### Control\n\n- Item </script><script>alert(1)</script>"
         recommendations = "Recommendation\n\n### References\n\n- [ref](https://example.test)"

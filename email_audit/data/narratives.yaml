@@ -49,6 +49,9 @@ commentary:
       controls.
   _build_summary_table:
     controls_configuration_summary: '### Controls Configuration Summary'
+    email_authentication_results_note: >-
+      Email sample results are taken from the first `Authentication-Results` header and reflect the
+      receiving mail system's reported evaluation.
   _build_spf_commentary:
     sender_policy_framework_spf: '### Sender Policy Framework (SPF)'
     the_domain_implemented_spf_using_a_restrictive: The SPF record used a hard-fail policy (`-all`)
